@@ -143,7 +143,8 @@ const rainState=playing=>{
  rainButton.setAttribute('aria-label',playing?'暂停雨声':'播放雨声');
  rainButton.querySelector('span').textContent=playing?'雨声':'听雨';
 };
-rain.volume=.42;
+// The loop is mixed at background level in the audio asset so mobile playback
+// stays quiet even when the device controls media volume directly.
 rainButton.onclick=async()=>{
  if(!rain.paused){rain.pause();return}
  try{await rain.play()}catch{rainState(false);rainButton.querySelector('span').textContent='重试'}
@@ -195,7 +196,7 @@ function playSound(kind,force=1,pan=0){
   samples[kind]=(samples[kind]+1+Math.floor(Math.random()*(count-1)))%count;
   id=kind+(samples[kind]+1);
  }
- const gain=(snap?.53:paper?.51:.37)*force;
+ const gain=(snap ? .49 : paper ? .47 : .41)*force;
  const speed=paper?1.04:snap?.91+Math.random()*.19:.83+Math.random()*.3;
  const buffer=bank.get(id);
  if(!buffer){
@@ -218,11 +219,16 @@ function silence(){
  active.forEach(s=>{try{s.stop()}catch{}});active.clear();
  soundIds.forEach(name=>$('#'+name).pause());
 }
+let popLoad=0, lastPop=0;
 function pop(size){
  if(!enabled||!ac)return;
  const t=ac.currentTime, o=ac.createOscillator(),g=ac.createGain();
+ // Rapid swipes can pop several bubbles on one frame.
+ popLoad*=Math.exp(-Math.max(0,t-lastPop)/.052);
+ lastPop=t;
  o.frequency.setValueAtTime(420-220*size,t);o.frequency.exponentialRampToValueAtTime(930-440*size,t+.063);
- g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.081,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+.106);
+ g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.081/Math.sqrt(1+popLoad),t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+.106);
+ popLoad++;
  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.11);
 }
 $('#audio').onclick=()=>{
